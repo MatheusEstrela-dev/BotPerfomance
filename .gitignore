@@ -1,0 +1,17 @@
+# Dependências
+node_modules/
+__pycache__/
+*.pyc
+
+# Credenciais
+.env
+
+# Relatórios gerados (CSVs e HTMLs dos testes)
+reports/*.csv
+reports/*.html
+
+# Cache local
+.claude/
+
+# Histórico R
+.Rhistory

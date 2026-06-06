@@ -1,0 +1,104 @@
+config:
+  target: "https://sdcdefesa.azurewebsites.net"
+  processor: "../processors/auth.js"
+  plugins:
+    expect: {}
+    metrics-by-endpoint: {}
+  phases:
+    - name: "Ramp up"
+      duration: 120
+      arrivalRate: 1
+      rampTo: 10
+    - name: "Carga sustentada"
+      duration: 180
+      arrivalRate: 10
+      rampTo: 30
+    - name: "Pico controlado"
+      duration: 120
+      arrivalRate: 30
+      rampTo: 50
+    - name: "Cool down"
+      duration: 60
+      arrivalRate: 50
+      rampTo: 1
+  defaults:
+    headers:
+      Accept: "application/json"
+      Content-Type: "application/json"
+  ensure:
+    thresholds:
+      - http.response_time.p99: 2000
+      - http.response_time.p95: 1000
+      - http.request_rate: 1
+  http:
+    timeout: 15
+
+scenarios:
+  - name: "Usuário autenticado — fluxo completo"
+    weight: 70
+    flow:
+      - function: "fetchCsrfToken"
+      - get:
+          url: "/sanctum/csrf-cookie"
+          afterResponse: "captureCsrf"
+      - post:
+          url: "/login"
+          beforeRequest: "setLoginBody"
+          afterResponse: "captureAuthToken"
+      - think: 1
+      - get:
+          url: "/api/health"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 204
+      - think: 2
+      - get:
+          url: "/demandas"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 302
+                - 401
+                - 403
+      - think: 1
+      - get:
+          url: "/api/v1/pae/empreendimentos"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 401
+                - 403
+                - 404
+      - think: 2
+      - get:
+          url: "/api/v1/rat/protocolos"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 401
+                - 403
+                - 404
+
+  - name: "Guest — apenas endpoints públicos"
+    weight: 30
+    flow:
+      - get:
+          url: "/api/health"
+          afterResponse: "logRateLimitHeaders"
+      - think: 1
+      - get:
+          url: "/"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 302

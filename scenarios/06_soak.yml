@@ -1,0 +1,95 @@
+config:
+  target: "https://sdcdefesa.azurewebsites.net"
+  processor: "../processors/auth.js"
+  plugins:
+    expect: {}
+    metrics-by-endpoint: {}
+  phases:
+    - name: "Aquecimento"
+      duration: 60
+      arrivalRate: 5
+      rampTo: 20
+    - name: "Soak — carga sustentada (5 min)"
+      duration: 300
+      arrivalRate: 20
+    - name: "Cool down"
+      duration: 60
+      arrivalRate: 20
+      rampTo: 2
+  defaults:
+    headers:
+      Accept: "application/json"
+      Content-Type: "application/json"
+  ensure:
+    thresholds:
+      - http.response_time.p99: 3000
+      - http.response_time.p95: 1500
+  http:
+    timeout: 15
+
+# O que este teste detecta:
+# - Memory leaks: latência sobe gradualmente ao longo dos 5 minutos?
+# - Connection pool exhaustion: erros de DB/Redis aparecem após N minutos?
+# - Worker degradation: Octane workers ficam lentos com o tempo?
+#
+# Analise o gráfico de latência ao longo do tempo no relatório HTML:
+# - Linha flat = saudável
+# - Tendência crescente = memory leak ou resource exhaustion
+# - Picos periódicos = garbage collection ou job queue backup
+
+scenarios:
+  - name: "Soak — fluxo completo sustentado"
+    weight: 60
+    flow:
+      - function: "fetchCsrfToken"
+      - get:
+          url: "/sanctum/csrf-cookie"
+          afterResponse: "captureCsrf"
+      - post:
+          url: "/login"
+          beforeRequest: "setLoginBody"
+          afterResponse: "captureAuthToken"
+      - think: 2
+      - get:
+          url: "/api/health"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 204
+      - think: 3
+      - get:
+          url: "/api/v1/pae/empreendimentos"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 401
+                - 403
+                - 404
+      - think: 2
+      - get:
+          url: "/api/v1/rat/protocolos"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 401
+                - 403
+                - 404
+      - think: 5
+
+  - name: "Soak — health check contínuo"
+    weight: 40
+    flow:
+      - get:
+          url: "/api/health"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 204
+      - think: 3

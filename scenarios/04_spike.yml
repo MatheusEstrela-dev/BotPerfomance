@@ -1,0 +1,69 @@
+config:
+  target: "https://sdcdefesa.azurewebsites.net"
+  processor: "../processors/auth.js"
+  plugins:
+    expect: {}
+  phases:
+    - name: "Baseline baixo"
+      duration: 30
+      arrivalRate: 2
+    - name: "SPIKE — burst súbito"
+      duration: 15
+      arrivalRate: 2
+      rampTo: 150
+    - name: "Pico sustentado"
+      duration: 30
+      arrivalRate: 150
+    - name: "Queda rápida"
+      duration: 20
+      arrivalRate: 150
+      rampTo: 5
+    - name: "Recuperação"
+      duration: 60
+      arrivalRate: 5
+  defaults:
+    headers:
+      Accept: "application/json"
+      Content-Type: "application/json"
+  http:
+    timeout: 20
+
+# O que observar:
+# - Requests durante o spike: quantas 503/504 (Azure throttle)?
+# - Tempo de recuperação: quanto demora para p99 voltar ao normal?
+# - Cold start: latência alta nos primeiros requests do spike (App Service scaling)?
+
+scenarios:
+  - name: "Spike — endpoints críticos"
+    weight: 50
+    flow:
+      - function: "fetchCsrfToken"
+      - get:
+          url: "/sanctum/csrf-cookie"
+          afterResponse: "captureCsrf"
+      - post:
+          url: "/login"
+          beforeRequest: "setLoginBody"
+          afterResponse: "captureAuthToken"
+      - get:
+          url: "/api/health"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+      - get:
+          url: "/api/v1/pae/empreendimentos"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+
+  - name: "Spike — guest health check"
+    weight: 50
+    flow:
+      - get:
+          url: "/api/health"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 204
+                - 429
+                - 503
+                - 504

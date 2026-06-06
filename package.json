@@ -1,0 +1,39 @@
+{
+  "name": "newsdc-load-tester",
+  "version": "1.0.0",
+  "description": "Bot de testes de carga para o NewSDC (sdcdefesa.azurewebsites.net)",
+  "private": true,
+  "scripts": {
+    "smoke": "artillery run scenarios/01_smoke.yml --output reports/smoke.json",
+    "load": "artillery run scenarios/02_load.yml --output reports/load.json",
+    "stress": "artillery run scenarios/03_stress.yml --output reports/stress.json",
+    "spike": "artillery run scenarios/04_spike.yml --output reports/spike.json",
+    "rate-limit": "artillery run scenarios/05_rate_limit.yml --output reports/rate_limit.json",
+    "soak": "artillery run scenarios/06_soak.yml --output reports/soak.json",
+    "report:smoke": "artillery report reports/smoke.json --output reports/smoke.html && xdg-open reports/smoke.html",
+    "report:load": "artillery report reports/load.json --output reports/load.html && xdg-open reports/load.html",
+    "report:stress": "artillery report reports/stress.json --output reports/stress.html && xdg-open reports/stress.html",
+    "report:spike": "artillery report reports/spike.json --output reports/spike.html && xdg-open reports/spike.html",
+    "report:rate-limit": "artillery report reports/rate_limit.json --output reports/rate_limit.html && xdg-open reports/rate_limit.html",
+    "report:soak": "artillery report reports/soak.json --output reports/soak.html && xdg-open reports/soak.html",
+    "all": "npm run smoke && npm run load && npm run stress && npm run spike && npm run rate-limit && npm run soak",
+    "browser:5":    "node browser/concurrent-users.js --users=5",
+    "browser:10":   "node browser/concurrent-users.js --users=10",
+    "browser:20":   "node browser/concurrent-users.js --users=20",
+    "browser:ramp": "node browser/ramp-users.js",
+    "browser:visual": "node browser/concurrent-users.js --users=3 --headless=false",
+    "locust":          "locust -f locustfile.py --host https://sdcdefesa.azurewebsites.net",
+    "locust:load":     "locust -f locustfile.py --host https://sdcdefesa.azurewebsites.net --headless --shape-class DailyLoadShape",
+    "locust:stress":   "locust -f locustfile.py --host https://sdcdefesa.azurewebsites.net --headless --shape-class StressShape",
+    "locust:spike":    "locust -f locustfile.py --host https://sdcdefesa.azurewebsites.net --headless --shape-class SpikeShape",
+    "locust:soak":     "locust -f locustfile.py --host https://sdcdefesa.azurewebsites.net --headless --shape-class SoakShape"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "artillery": "^2.0.0",
+    "artillery-plugin-expect": "^2.0.0",
+    "artillery-plugin-metrics-by-endpoint": "^0.1.0",
+    "dotenv": "^16.0.0",
+    "playwright": "^1.60.0"
+  }
+}

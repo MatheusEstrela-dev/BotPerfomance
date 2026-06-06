@@ -1,0 +1,67 @@
+config:
+  target: "https://sdcdefesa.azurewebsites.net"
+  processor: "../processors/auth.js"
+  plugins:
+    expect: {}
+  phases:
+    - name: "Disparo rápido — 80 reqs em <60s"
+      duration: 45
+      arrivalRate: 2
+      rampTo: 20
+  defaults:
+    headers:
+      Accept: "application/json"
+      Content-Type: "application/json"
+  http:
+    timeout: 10
+
+# O que este teste valida:
+# 1. Rate limit de 60 req/min (guest, por IP) está ativo no Nginx/Laravel
+# 2. Response 429 retorna com header 'Retry-After'
+# 3. Header 'X-RateLimit-Remaining' decrementa corretamente
+# 4. Após o cooldown de 1 min, requests voltam a funcionar (200)
+#
+# Como interpretar:
+# - Se NUNCA aparecer 429: rate limit não está funcionando ou limite é maior que 60/min
+# - Se 429 aparecer antes de 60 requests: limite está mais restritivo que o configurado
+# - Se 'Retry-After' não aparecer no 429: falta implementação no Laravel
+
+scenarios:
+  - name: "Rate limit — guest endpoint"
+    weight: 70
+    flow:
+      - get:
+          url: "/api/health"
+          afterResponse: "logRateLimitHeaders"
+          capture:
+            - header: "X-RateLimit-Remaining"
+              as: "rateLimitRemaining"
+            - header: "Retry-After"
+              as: "retryAfter"
+          expect:
+            - statusCode:
+                - 200
+                - 204
+                - 429
+
+  - name: "Rate limit — login endpoint"
+    weight: 30
+    flow:
+      - function: "fetchCsrfToken"
+      - get:
+          url: "/sanctum/csrf-cookie"
+          afterResponse: "captureCsrf"
+      - loop:
+          - post:
+              url: "/login"
+              beforeRequest: "setLoginBody"
+              afterResponse: "captureAuthToken"
+              expect:
+                - statusCode:
+                    - 200
+                    - 204
+                    - 302
+                    - 401
+                    - 422
+                    - 429
+        count: 5

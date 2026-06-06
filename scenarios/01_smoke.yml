@@ -1,0 +1,54 @@
+config:
+  target: "https://sdcdefesa.azurewebsites.net"
+  processor: "../processors/auth.js"
+  plugins:
+    expect: {}
+  phases:
+    - name: "Smoke — aquecimento"
+      duration: 30
+      arrivalRate: 2
+  defaults:
+    headers:
+      Accept: "application/json"
+      Content-Type: "application/json"
+  ensure:
+    thresholds:
+      - http.response_time.p99: 3000
+      - http.codes.200: 1
+  http:
+    timeout: 10
+
+scenarios:
+  - name: "Health Check"
+    weight: 60
+    flow:
+      - get:
+          url: "/api/health"
+          afterResponse: "logRateLimitHeaders"
+          expect:
+            - statusCode:
+                - 200
+                - 204
+            - hasHeader: "content-type"
+
+  - name: "Login Flow (valida auth)"
+    weight: 40
+    flow:
+      - function: "fetchCsrfToken"
+      - get:
+          url: "/sanctum/csrf-cookie"
+          afterResponse: "captureCsrf"
+      - post:
+          url: "/login"
+          beforeRequest: "setLoginBody"
+          afterResponse: "captureAuthToken"
+          expect:
+            - statusCode:
+                - 200
+                - 204
+                - 302
+                - 429
+      - get:
+          url: "/api/health"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"

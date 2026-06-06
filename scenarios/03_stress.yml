@@ -1,0 +1,70 @@
+config:
+  target: "https://sdcdefesa.azurewebsites.net"
+  processor: "../processors/auth.js"
+  plugins:
+    expect: {}
+    metrics-by-endpoint: {}
+  phases:
+    - name: "Linha de base"
+      duration: 60
+      arrivalRate: 5
+    - name: "Stress crescente"
+      duration: 120
+      arrivalRate: 5
+      rampTo: 100
+    - name: "Stress alto"
+      duration: 60
+      arrivalRate: 100
+      rampTo: 200
+    - name: "Breaking point"
+      duration: 60
+      arrivalRate: 200
+      rampTo: 300
+    - name: "Recovery"
+      duration: 60
+      arrivalRate: 300
+      rampTo: 5
+  defaults:
+    headers:
+      Accept: "application/json"
+      Content-Type: "application/json"
+  http:
+    timeout: 30
+
+# Sem 'ensure' no stress — o objetivo é encontrar onde ele quebra, não falhar
+# Analise os resultados manualmente: quando p99 > 5s? Quando erros > 5%?
+
+scenarios:
+  - name: "Fluxo autenticado sob stress"
+    weight: 60
+    flow:
+      - function: "fetchCsrfToken"
+      - get:
+          url: "/sanctum/csrf-cookie"
+          afterResponse: "captureCsrf"
+      - post:
+          url: "/login"
+          beforeRequest: "setLoginBody"
+          afterResponse: "captureAuthToken"
+      - get:
+          url: "/api/health"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+      - get:
+          url: "/api/v1/pae/empreendimentos"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+      - get:
+          url: "/api/v1/rat/protocolos"
+          beforeRequest: "setAuthHeader"
+          afterResponse: "logRateLimitHeaders"
+
+  - name: "Guest stress — health endpoint"
+    weight: 40
+    flow:
+      - get:
+          url: "/api/health"
+          afterResponse: "logRateLimitHeaders"
+      - get:
+          url: "/"
+          afterResponse: "logRateLimitHeaders"
